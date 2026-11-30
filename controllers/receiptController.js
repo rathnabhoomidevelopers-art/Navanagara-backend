@@ -465,6 +465,44 @@ exports.downloadReceiptPDF = async (req, res) => {
   }
 };
 
+// Delete receipt (SuperAdmin only — enforced by superAdminMiddleware)
+// Note: the Cloudinary PDF is intentionally NOT deleted, because its
+// public_id is "<project>_<seniority_no>" and is shared by every receipt
+// of the same member in the same project.
+exports.deleteReceipt = async (req, res) => {
+  try {
+    const receipt = await Receipt.findByIdAndDelete(req.params.id);
+
+    if (!receipt) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Receipt not found" });
+    }
+
+    console.log(
+      `🗑️ Receipt ${receipt.receipt_no} (Seniority: ${receipt.seniority_no}) deleted by SuperAdmin: ${req.superAdmin?.admin_id || "unknown"}`,
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Receipt deleted successfully!",
+      data: { _id: receipt._id, receipt_no: receipt.receipt_no },
+    });
+  } catch (error) {
+    console.error("❌ Error deleting receipt:", error);
+    if (error.name === "CastError") {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid receipt ID" });
+    }
+    res.status(500).json({
+      success: false,
+      message: "Error deleting receipt",
+      error: error.message,
+    });
+  }
+};
+
 exports.backfillReceipts = async (req, res) => {
   try {
     const receipts = await Receipt.find({});
