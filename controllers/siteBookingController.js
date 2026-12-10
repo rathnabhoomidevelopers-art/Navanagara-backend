@@ -260,3 +260,40 @@ exports.cancelSiteBooking = async (req, res) => {
       .json({ success: false, message: "Error cancelling site booking" });
   }
 };
+
+// Delete site booking (SuperAdmin only — enforced by superAdminMiddleware)
+// Only the booking itself is removed. The member and their receipts are
+// kept. The cancellation PDF on Cloudinary (if any) is left in place.
+exports.deleteSiteBooking = async (req, res) => {
+  try {
+    const booking = await SiteBooking.findByIdAndDelete(req.params.id);
+
+    if (!booking) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Site booking not found" });
+    }
+
+    console.log(
+      `🗑️ Site booking for ${booking.name} (Seniority: ${booking.seniority_no}, Project: ${booking.projectname || "-"}) deleted by SuperAdmin: ${req.superAdmin?.admin_id || "unknown"}`,
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Site booking deleted successfully!",
+      data: { _id: booking._id, seniority_no: booking.seniority_no },
+    });
+  } catch (error) {
+    console.error("❌ Error deleting site booking:", error);
+    if (error.name === "CastError") {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid site booking ID" });
+    }
+    res.status(500).json({
+      success: false,
+      message: "Error deleting site booking",
+      error: error.message,
+    });
+  }
+};
