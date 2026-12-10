@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const memberController = require('../controllers/memberController');
 const upload = require('../multerConfig');
+const superAdminMiddleware = require('../middleware/superAdminMiddleware');
 
 
 router.put('/members/:id', memberController.updateMemberById);
@@ -19,5 +20,8 @@ router.get('/members', memberController.getAllMembers);
 
 // Update member
 router.put('/update-member/:seniority_no', memberController.updateMember);
+
+// Delete member — SuperAdmin only
+router.delete('/members/:id', superAdminMiddleware, memberController.deleteMember); // 🗑️ SuperAdmin only
 
 module.exports = router;
