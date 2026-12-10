@@ -301,15 +301,13 @@ exports.updateMember = async (req, res) => {
 };
 
 // Delete member (SuperAdmin only — enforced by superAdminMiddleware)
-// Safety: deletion is refused while the member still has receipts or an
-// active (non-cancelled) site booking, so no financial record is left
-// pointing at a seniority number that no longer exists. Delete those
-// receipts / cancel the booking first, then delete the member.
-// The member's login (memberlogins) is removed together with the member.
-// Uploaded documents on Cloudinary are left in place.
+// Only the membership and the member's login are removed. Receipts and
+// site bookings with the same seniority_no are intentionally KEPT as
+// historical/financial records. Uploaded documents on Cloudinary are
+// left in place.
 exports.deleteMember = async (req, res) => {
   try {
-    const member = await Member.findById(req.params.id);
+    const member = await Member.findByIdAndDelete(req.params.id);
     if (!member) {
       return res
         .status(404)
@@ -317,45 +315,31 @@ exports.deleteMember = async (req, res) => {
     }
 
     const seniorityNo = member.seniority_no;
-    const [receiptCount, activeBookingCount] = await Promise.all([
-      Receipt.countDocuments({ seniority_no: seniorityNo }),
-      SiteBooking.countDocuments({
-        seniority_no: seniorityNo,
-        cancelled: { $ne: true },
-      }),
-    ]);
-
-    if (receiptCount > 0 || activeBookingCount > 0) {
-      const parts = [];
-      if (receiptCount > 0) {
-        parts.push(`${receiptCount} receipt${receiptCount > 1 ? "s" : ""}`);
-      }
-      if (activeBookingCount > 0) {
-        parts.push(
-          `${activeBookingCount} active site booking${activeBookingCount > 1 ? "s" : ""}`,
-        );
-      }
-      return res.status(409).json({
-        success: false,
-        message: `Cannot delete member ${seniorityNo}: they still have ${parts.join(" and ")}. Delete the receipts / cancel the bookings first.`,
-        data: { receiptCount, activeBookingCount },
-      });
-    }
-
-    await Member.deleteOne({ _id: member._id });
     const loginResult = await MemberLogin.deleteOne({
       seniority_no: seniorityNo,
     });
 
+    // For the log only: how many linked records stay in the system
+    const [receiptCount, bookingCount] = await Promise.all([
+      Receipt.countDocuments({ seniority_no: seniorityNo }),
+      SiteBooking.countDocuments({ seniority_no: seniorityNo }),
+    ]);
+
     console.log(
       `🗑️ Member ${member.name} (Seniority: ${seniorityNo}) deleted by SuperAdmin: ${req.superAdmin?.admin_id || "unknown"}` +
-        (loginResult.deletedCount ? " — member login also removed" : ""),
+        (loginResult.deletedCount ? " — member login also removed" : "") +
+        ` — kept ${receiptCount} receipt(s) and ${bookingCount} site booking(s)`,
     );
 
     res.status(200).json({
       success: true,
       message: "Member deleted successfully!",
-      data: { _id: member._id, seniority_no: seniorityNo },
+      data: {
+        _id: member._id,
+        seniority_no: seniorityNo,
+        keptReceipts: receiptCount,
+        keptSiteBookings: bookingCount,
+      },
     });
   } catch (error) {
     console.error("❌ Error deleting member:", error);
