@@ -76,6 +76,13 @@ const memberSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // Project chosen in Add Member (the seniority code can be typed manually,
+    // so the project can no longer be derived from the code alone)
+    projectname: { type: String, default: "" },
+    // Membership fee payment details entered in Add Member
+    membership_transactionid: { type: String, default: "" },
+    membership_bank: { type: String, default: "" },
+    membership_branch: { type: String, default: "" },
     applicationdoc: {
       type: String,
       default: null,

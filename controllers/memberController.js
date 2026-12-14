@@ -80,6 +80,26 @@ exports.addMember = async (req, res) => {
       }
     };
 
+    // Seniority number: normalise (trim + uppercase) and make sure it is unique.
+    // The project code part can be typed manually, so we check here explicitly
+    // (case-insensitive) instead of relying only on the unique index.
+    const seniorityNo = String(req.body.seniority_no || "")
+      .trim()
+      .toUpperCase();
+    if (!seniorityNo) {
+      throw new Error("Seniority number is required");
+    }
+    const escapedSeniority = seniorityNo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const duplicate = await Member.findOne({
+      seniority_no: new RegExp(`^\\s*${escapedSeniority}\\s*$`, "i"),
+    }).select("name seniority_no");
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: `Seniority number ${seniorityNo} already exists (member: ${duplicate.name}). Please use a different number.`,
+      });
+    }
+
     // Upload all provided files to Cloudinary
     const imageUrl = await safeUpload("Image", "members/photos");
     const panCardUrl = await safeUpload("PanCard", "members/pancards");
@@ -90,7 +110,11 @@ exports.addMember = async (req, res) => {
     );
     // Validate and parse all number fields
     const memberData = {
-      seniority_no: req.body.seniority_no,
+      seniority_no: seniorityNo,
+      projectname: req.body.projectname || "",
+      membership_transactionid: (req.body.membership_transactionid || "").trim(),
+      membership_bank: req.body.membership_bank || "",
+      membership_branch: (req.body.membership_branch || "").trim(),
       name: req.body.name,
       membershiptype: req.body.membershiptype,
       date: new Date(req.body.date),
