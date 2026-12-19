@@ -39,9 +39,13 @@ const generateReceiptNumber = async (projectName) => {
 
 exports.updateReceipt = async (req, res) => {
   try {
+    // Fields that must never be overwritten from the edit form
+    const { _id, __v, createdAt, updatedAt, pdfUrl, pdfOutdated, ...changes } =
+      req.body || {};
     const updated = await Receipt.updateOne(
       { _id: req.params.id },
-      { $set: req.body },
+      // The stored PDF still shows the old details → rebuild it on download
+      { $set: { ...changes, pdfOutdated: true } },
     );
     if (updated.matchedCount === 0) {
       return res
@@ -203,6 +207,10 @@ exports.createReceipt = async (req, res) => {
       seniority_no: seniorityNumber,
       is_new_user: isNewUser,
       pdfUrl, // ✅ Cloudinary URL of the generated receipt PDF
+      layout:
+        req.body.layout && typeof req.body.layout === "object"
+          ? req.body.layout
+          : null,
     };
 
     const receipt = new Receipt(receiptData);
@@ -400,7 +408,7 @@ exports.getReceiptById = async (req, res) => {
 exports.downloadReceiptPDF = async (req, res) => {
   try {
     const receipt = await Receipt.findById(req.params.id).select(
-      "pdfUrl receipt_no projectname seniority_no",
+      "pdfUrl pdfOutdated receipt_no projectname seniority_no",
     );
 
     if (!receipt) {
@@ -413,6 +421,16 @@ exports.downloadReceiptPDF = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "PDF not available for this receipt",
+      });
+    }
+
+    // Edited after the PDF was made → the stored PDF shows old details.
+    // 404 makes the frontend rebuild the PDF from the current receipt data.
+    if (receipt.pdfOutdated) {
+      return res.status(404).json({
+        success: false,
+        outdated: true,
+        message: "Receipt was edited — PDF will be rebuilt with the latest details",
       });
     }
 

@@ -47,6 +47,12 @@ const receiptSchema = new mongoose.Schema(
     cancelled: { type: Boolean, default: false },
     cancelledAt: { type: Date },
     pdfUrl: { type: String, default: null }, // Cloudinary URL of the generated receipt PDF
+    // Rows of the receipt as printed (address, payment rows, particulars, total).
+    // Used to rebuild the PDF in the same layout after the receipt is edited.
+    layout: { type: mongoose.Schema.Types.Mixed, default: null },
+    // true once the receipt (or its site booking) was edited after the PDF was made:
+    // the stored PDF then shows old details, so downloads rebuild it from current data
+    pdfOutdated: { type: Boolean, default: false },
   },
   {
     timestamps: true,

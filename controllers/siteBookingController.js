@@ -73,6 +73,8 @@ exports.updateSiteBookingById = async (req, res) => {
       receiptUpdateFields.sitedimension = updateFields.sitedimension;
 
     if (Object.keys(receiptUpdateFields).length > 0) {
+      // Their stored PDFs now show old details → rebuild them on download
+      receiptUpdateFields.pdfOutdated = true;
       await Receipt.updateMany(
         { seniority_no: oldSeniorityNo },
         { $set: receiptUpdateFields },
