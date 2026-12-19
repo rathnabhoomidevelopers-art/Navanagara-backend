@@ -46,6 +46,9 @@ const receiptSchema = new mongoose.Schema(
     is_new_user: { type: Boolean, default: false }, // true if this was their very first receipt
     cancelled: { type: Boolean, default: false },
     cancelledAt: { type: Date },
+    // Branch(es) of the bank(s), e.g. "Hebbal" or "Hebbal, HSR Layout"
+    // (no default: "not set" on older receipts is different from "cleared")
+    branch: { type: String },
     pdfUrl: { type: String, default: null }, // Cloudinary URL of the generated receipt PDF
     // Rows of the receipt as printed (address, payment rows, particulars, total).
     // Used to rebuild the PDF in the same layout after the receipt is edited.

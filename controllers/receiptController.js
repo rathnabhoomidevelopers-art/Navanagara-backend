@@ -206,6 +206,7 @@ exports.createReceipt = async (req, res) => {
       sitedimension: req.body.dimension || bookingDoc.sitedimension,
       created_by: req.body.created_by || "Admin",
       bank,
+      branch: req.body.branch || "",
       seniority_no: seniorityNumber,
       is_new_user: isNewUser,
       pdfUrl, // ✅ Cloudinary URL of the generated receipt PDF
