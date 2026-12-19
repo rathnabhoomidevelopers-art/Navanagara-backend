@@ -160,7 +160,9 @@ exports.createReceipt = async (req, res) => {
               folder: "receipts",
               resource_type: "raw",
               format: "pdf",
-              public_id: `${projectName.replace(/[^a-zA-Z0-9]/g, "_")}_${seniorityNumber}`,
+              // Unique per receipt: the old name (project_seniority) was the same for
+              // every receipt of a member, so each new receipt overwrote the last PDF
+              public_id: `${projectName.replace(/[^a-zA-Z0-9]/g, "_")}_${seniorityNumber}_${String(receipt_no).replace(/[^a-zA-Z0-9]/g, "_")}_${Date.now()}`,
               type: "upload", // ✅ ensures public delivery type
               access_mode: "public", // ✅ makes the PDF publicly accessible (no 401)
             },
@@ -408,7 +410,7 @@ exports.getReceiptById = async (req, res) => {
 exports.downloadReceiptPDF = async (req, res) => {
   try {
     const receipt = await Receipt.findById(req.params.id).select(
-      "pdfUrl pdfOutdated receipt_no projectname seniority_no",
+      "pdfUrl pdfOutdated receipt_no projectname seniority_no createdAt",
     );
 
     if (!receipt) {
@@ -431,6 +433,31 @@ exports.downloadReceiptPDF = async (req, res) => {
         success: false,
         outdated: true,
         message: "Receipt was edited — PDF will be rebuilt with the latest details",
+      });
+    }
+
+    // Older receipts were all stored under one file name per member, so a newer
+    // receipt for the same member replaced this one's PDF on Cloudinary.
+    // If that happened, rebuild this receipt instead of sending the newer one.
+    const fileOf = (url) => String(url || "").replace(/\/v\d+\//, "/");
+    const newerSameFile = await Receipt.findOne({
+      _id: { $ne: receipt._id },
+      seniority_no: receipt.seniority_no,
+      createdAt: { $gt: receipt.createdAt },
+      pdfUrl: { $ne: null },
+    })
+      .sort({ createdAt: 1 })
+      .select("pdfUrl")
+      .lean();
+    if (
+      newerSameFile &&
+      receipt.createdAt &&
+      fileOf(newerSameFile.pdfUrl) === fileOf(receipt.pdfUrl)
+    ) {
+      return res.status(404).json({
+        success: false,
+        outdated: true,
+        message: "Stored PDF was replaced by a newer receipt — rebuilding",
       });
     }
 
